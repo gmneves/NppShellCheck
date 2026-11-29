@@ -1,0 +1,46 @@
+#include <windows.h>
+#include <commctrl.h>
+#include "resource.h"
+
+#define VERSION_VALUE "1.0.0.0\0"
+#define VERSION_DIGITALVALUE 1, 0, 0, 0
+
+IDD_SHELLCHECK_PANEL DIALOGEX 0, 0, 520, 180
+STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD | WS_CLIPCHILDREN
+FONT 9, "Segoe UI"
+BEGIN
+    PUSHBUTTON      "Executar", IDC_BTN_RUN, 6, 6, 56, 16
+    AUTOCHECKBOX    "Live", IDC_CHK_LIVE, 68, 8, 38, 12
+    COMBOBOX        IDC_CMB_SHELL, 110, 6, 50, 90, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Pronto.", IDC_LBL_STATUS, 166, 9, 340, 12
+    CONTROL         "", IDC_LIST_ISSUES, "SysListView32", LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | WS_BORDER | WS_TABSTOP, 6, 26, 508, 148
+END
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION	VERSION_DIGITALVALUE
+PRODUCTVERSION	VERSION_DIGITALVALUE
+FILEFLAGSMASK	0x3fL
+FILEFLAGS 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_DLL
+FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+	BLOCK	"VarFileInfo"
+	BEGIN
+		VALUE	"Translation",	0x409,	1200
+	END
+	BLOCK	"StringFileInfo"
+	BEGIN
+		BLOCK "040904b0"
+		BEGIN
+			VALUE	"CompanyName",	"Gui Neves\0"
+			VALUE	"FileDescription",	"NppShellCheck - Notepad++ Plugin\0"
+			VALUE	"FileVersion",	VERSION_VALUE
+			VALUE	"InternalName",	"NppShellCheck.dll\0"
+			VALUE	"LegalCopyright",	"Copyright 2026 Gui Neves\0"
+			VALUE	"OriginalFilename",	"NppShellCheck.dll\0"
+			VALUE	"ProductName",	"NppShellCheck\0"
+			VALUE	"ProductVersion",	VERSION_VALUE
+		END
+	END
+END
