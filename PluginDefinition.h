@@ -15,6 +15,7 @@ enum {
     FUNC_RUN_SHELLCHECK = 0,
     FUNC_TOGGLE_PANEL,
     FUNC_TOGGLE_LIVE,
+    FUNC_TOGGLE_INLINE,
     FUNC_SELECT_EXE,
     nbFunc
 };
@@ -34,6 +35,7 @@ bool setCommand(size_t index, TCHAR *cmdName, PFUNCPLUGINCMD pFunc, ShortcutKey 
 void runShellCheckOnDemand();
 void togglePanel();
 void toggleLiveMode();
+void toggleInlineAnnotations();
 void selectShellCheckExe();
 
 #endif // PLUGINDEFINITION_H

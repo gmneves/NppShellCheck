@@ -11,6 +11,7 @@
 struct PanelCallbacks {
     std::function<void()> onRunRequested;
     std::function<void(bool)> onLiveToggled;
+    std::function<void(bool)> onInlineToggled;
     std::function<void(const std::wstring&)> onDialectChanged;
     std::function<void(int line, int column)> onIssueActivated;
     std::function<void(const std::vector<ShellCheckIssue>&)> onIssuesUpdated;
@@ -28,6 +29,7 @@ public:
     HWND hwnd() const { return hwnd_; }
 
     void setLiveChecked(bool checked);
+    void setInlineChecked(bool checked);
     void setDialect(const std::wstring& dialect);
     std::wstring selectedDialect() const;
 
@@ -42,6 +44,8 @@ private:
 
     void initControls();
     void layoutControls(int width, int height);
+    void rebuildFilteredList();
+    void updateDetailBox();
     void activateSelectedIssue();
     void showContextMenu(POINT screenPt);
     void copySelectedMessage();
@@ -56,11 +60,14 @@ private:
     bool isVisible_ = false;
     bool isDark_ = false;
     COLORREF bgColor_ = RGB(240, 240, 240);
-    COLORREF textColor_ = RGB(0, 0, 0);
+    COLORREF ctrlBgColor_ = RGB(255, 255, 255);
+    COLORREF textColor_ = RGB(30, 30, 30);
     HBRUSH bgBrush_ = nullptr;
+    HBRUSH ctrlBgBrush_ = nullptr;
 
     PanelCallbacks callbacks_;
-    std::vector<ShellCheckIssue> issues_;
+    std::vector<ShellCheckIssue> allIssues_;
+    std::vector<ShellCheckIssue> filteredIssues_;
 };
 
 #endif // SHELLCHECK_PANEL_H

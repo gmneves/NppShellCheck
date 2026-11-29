@@ -24,11 +24,11 @@ static std::wstring utf8ToWide(const std::string& s) {
     return out;
 }
 
-static std::wstring formatLevelLabel(const std::string& level) {
-    if (level == "error") return L"Erro";
-    if (level == "warning") return L"Aviso";
-    if (level == "info") return L"Info";
-    if (level == "style") return L"Estilo";
+static std::wstring formatLevelBadge(const std::string& level) {
+    if (level == "error") return L"\u25CF Erro";
+    if (level == "warning") return L"\u25B2 Aviso";
+    if (level == "info") return L"\u2139 Info";
+    if (level == "style") return L"\u25C6 Estilo";
     return utf8ToWide(level);
 }
 
@@ -38,6 +38,10 @@ ShellCheckPanel::~ShellCheckPanel() {
     if (bgBrush_) {
         ::DeleteObject(bgBrush_);
         bgBrush_ = nullptr;
+    }
+    if (ctrlBgBrush_) {
+        ::DeleteObject(ctrlBgBrush_);
+        ctrlBgBrush_ = nullptr;
     }
 }
 
@@ -93,6 +97,11 @@ void ShellCheckPanel::setLiveChecked(bool checked) {
     ::CheckDlgButton(hwnd_, IDC_CHK_LIVE, checked ? BST_CHECKED : BST_UNCHECKED);
 }
 
+void ShellCheckPanel::setInlineChecked(bool checked) {
+    if (!hwnd_) return;
+    ::CheckDlgButton(hwnd_, IDC_CHK_INLINE, checked ? BST_CHECKED : BST_UNCHECKED);
+}
+
 void ShellCheckPanel::setDialect(const std::wstring& dialect) {
     if (!hwnd_) return;
     HWND cmb = ::GetDlgItem(hwnd_, IDC_CMB_SHELL);
@@ -116,31 +125,69 @@ void ShellCheckPanel::setStatus(const std::wstring& statusText) {
 }
 
 void ShellCheckPanel::clearIssues(const std::wstring& statusText) {
-    issues_.clear();
+    allIssues_.clear();
+    filteredIssues_.clear();
     if (listHwnd_) {
         ListView_DeleteAllItems(listHwnd_);
     }
+    updateDetailBox();
     setStatus(statusText);
     if (callbacks_.onIssuesUpdated) {
-        callbacks_.onIssuesUpdated(issues_);
+        callbacks_.onIssuesUpdated(allIssues_);
     }
 }
 
 void ShellCheckPanel::setIssues(const std::vector<ShellCheckIssue>& issues) {
-    issues_ = issues;
+    allIssues_ = issues;
+    rebuildFilteredList();
+
+    if (allIssues_.empty()) {
+        setStatus(L"Nenhum problema encontrado.");
+    } else {
+        int errors = 0, warnings = 0, others = 0;
+        for (const auto& it : allIssues_) {
+            if (it.level == "error") ++errors;
+            else if (it.level == "warning") ++warnings;
+            else ++others;
+        }
+        wchar_t summary[128];
+        std::swprintf(summary, 128, L"%d erro(s), %d aviso(s), %d info/estilo", errors, warnings, others);
+        setStatus(summary);
+    }
+
+    if (callbacks_.onIssuesUpdated) {
+        callbacks_.onIssuesUpdated(allIssues_);
+    }
+}
+
+void ShellCheckPanel::rebuildFilteredList() {
+    filteredIssues_.clear();
     if (!listHwnd_) return;
+
+    int filterIdx = 0;
+    HWND cmbFilter = ::GetDlgItem(hwnd_, IDC_CMB_FILTER);
+    if (cmbFilter) {
+        filterIdx = static_cast<int>(::SendMessageW(cmbFilter, CB_GETCURSEL, 0, 0));
+        if (filterIdx == CB_ERR) filterIdx = 0;
+    }
+
+    for (const auto& it : allIssues_) {
+        bool keep = false;
+        if (filterIdx == 0) keep = true;
+        else if (filterIdx == 1) keep = (it.level == "error");
+        else if (filterIdx == 2) keep = (it.level == "warning");
+        else if (filterIdx == 3) keep = (it.level == "info" || it.level == "style");
+        if (keep) {
+            filteredIssues_.push_back(it);
+        }
+    }
 
     ::SendMessageW(listHwnd_, WM_SETREDRAW, FALSE, 0);
     ListView_DeleteAllItems(listHwnd_);
 
-    int errors = 0, warnings = 0, others = 0;
-    for (size_t i = 0; i < issues_.size(); ++i) {
-        const auto& it = issues_[i];
-        if (it.level == "error") ++errors;
-        else if (it.level == "warning") ++warnings;
-        else ++others;
-
-        std::wstring levelW = formatLevelLabel(it.level);
+    for (size_t i = 0; i < filteredIssues_.size(); ++i) {
+        const auto& it = filteredIssues_[i];
+        std::wstring levelW = formatLevelBadge(it.level);
         wchar_t lineBuf[16], colBuf[16], codeBuf[24];
         std::swprintf(lineBuf, 16, L"%d", it.line);
         std::swprintf(colBuf, 16, L"%d", it.column);
@@ -163,36 +210,46 @@ void ShellCheckPanel::setIssues(const std::vector<ShellCheckIssue>& issues) {
 
     ::SendMessageW(listHwnd_, WM_SETREDRAW, TRUE, 0);
     ::InvalidateRect(listHwnd_, nullptr, TRUE);
+    updateDetailBox();
+}
 
-    if (issues_.empty()) {
-        setStatus(L"Nenhum problema encontrado.");
-    } else {
-        wchar_t summary[128];
-        std::swprintf(summary, 128, L"%d erro(s), %d aviso(s), %d info/estilo", errors, warnings, others);
-        setStatus(summary);
+void ShellCheckPanel::updateDetailBox() {
+    if (!hwnd_) return;
+    HWND txt = ::GetDlgItem(hwnd_, IDC_TXT_DETAIL);
+    HWND btnWiki = ::GetDlgItem(hwnd_, IDC_BTN_WIKI);
+    int sel = listHwnd_ ? ListView_GetNextItem(listHwnd_, -1, LVNI_SELECTED) : -1;
+
+    if (sel < 0 || static_cast<size_t>(sel) >= filteredIssues_.size()) {
+        if (txt) ::SetWindowTextW(txt, L"Selecione um diagnóstico acima para ver os detalhes completos.");
+        if (btnWiki) ::EnableWindow(btnWiki, FALSE);
+        return;
     }
 
-    if (callbacks_.onIssuesUpdated) {
-        callbacks_.onIssuesUpdated(issues_);
-    }
+    const auto& it = filteredIssues_[sel];
+    wchar_t header[128];
+    std::swprintf(header, 128, L"[SC%d] Linha %d, Coluna %d (%S):\r\n", it.code, it.line, it.column, it.level.c_str());
+    std::wstring detail = std::wstring(header) + utf8ToWide(it.message);
+
+    if (txt) ::SetWindowTextW(txt, detail.c_str());
+    if (btnWiki) ::EnableWindow(btnWiki, TRUE);
 }
 
 void ShellCheckPanel::applyDarkMode(bool isDark, COLORREF bgColor, COLORREF textColor, COLORREF ctrlBgColor) {
     isDark_ = isDark;
     bgColor_ = isDark ? bgColor : ::GetSysColor(COLOR_BTNFACE);
-    textColor_ = isDark ? textColor : ::GetSysColor(COLOR_WINDOWTEXT);
+    ctrlBgColor_ = isDark ? ctrlBgColor : RGB(255, 255, 255);
+    textColor_ = isDark ? textColor : RGB(30, 30, 30);
 
-    if (bgBrush_) {
-        ::DeleteObject(bgBrush_);
-    }
+    if (bgBrush_) ::DeleteObject(bgBrush_);
     bgBrush_ = ::CreateSolidBrush(bgColor_);
 
+    if (ctrlBgBrush_) ::DeleteObject(ctrlBgBrush_);
+    ctrlBgBrush_ = ::CreateSolidBrush(ctrlBgColor_);
+
     if (listHwnd_) {
-        COLORREF listBg = isDark ? ctrlBgColor : ::GetSysColor(COLOR_WINDOW);
-        COLORREF listTxt = isDark ? textColor : ::GetSysColor(COLOR_WINDOWTEXT);
-        ListView_SetBkColor(listHwnd_, listBg);
-        ListView_SetTextBkColor(listHwnd_, listBg);
-        ListView_SetTextColor(listHwnd_, listTxt);
+        ListView_SetBkColor(listHwnd_, ctrlBgColor_);
+        ListView_SetTextBkColor(listHwnd_, ctrlBgColor_);
+        ListView_SetTextColor(listHwnd_, textColor_);
         ::InvalidateRect(listHwnd_, nullptr, TRUE);
     }
 
@@ -227,17 +284,24 @@ void ShellCheckPanel::initControls() {
     }
     ::SendMessageW(cmb, CB_SETCURSEL, 0, 0);
 
+    HWND cmbFilter = ::GetDlgItem(hwnd_, IDC_CMB_FILTER);
+    const wchar_t* filters[] = {L"Todos", L"Erros", L"Avisos", L"Info/Estilo"};
+    for (const wchar_t* f : filters) {
+        ::SendMessageW(cmbFilter, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(f));
+    }
+    ::SendMessageW(cmbFilter, CB_SETCURSEL, 0, 0);
+
     if (listHwnd_) {
         ListView_SetExtendedListViewStyle(
             listHwnd_,
-            LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER
+            LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER
         );
 
         struct ColDef { const wchar_t* title; int width; };
         ColDef cols[] = {
-            {L"Nível", 70},
+            {L"Nível", 82},
             {L"Linha", 55},
-            {L"Col", 50},
+            {L"Col", 48},
             {L"Código", 75},
             {L"Mensagem", 650}
         };
@@ -252,6 +316,8 @@ void ShellCheckPanel::initControls() {
         }
     }
 
+    updateDetailBox();
+
     RECT rc{};
     ::GetClientRect(hwnd_, &rc);
     layoutControls(rc.right - rc.left, rc.bottom - rc.top);
@@ -262,46 +328,63 @@ void ShellCheckPanel::layoutControls(int width, int height) {
 
     const int margin = 6;
     const int topBarH = 26;
+    const int detailH = 44;
     int x = margin;
 
-    ::MoveWindow(::GetDlgItem(hwnd_, IDC_BTN_RUN), x, margin, 84, topBarH, TRUE);
-    x += 84 + 8;
+    ::MoveWindow(::GetDlgItem(hwnd_, IDC_BTN_RUN), x, margin, 78, topBarH, TRUE);
+    x += 78 + 8;
 
-    ::MoveWindow(::GetDlgItem(hwnd_, IDC_CHK_LIVE), x, margin + 2, 58, 22, TRUE);
-    x += 58 + 6;
+    ::MoveWindow(::GetDlgItem(hwnd_, IDC_CHK_LIVE), x, margin + 2, 48, 22, TRUE);
+    x += 48 + 4;
 
-    ::MoveWindow(::GetDlgItem(hwnd_, IDC_CMB_SHELL), x, margin + 1, 74, 140, TRUE);
-    x += 74 + 10;
+    ::MoveWindow(::GetDlgItem(hwnd_, IDC_CHK_INLINE), x, margin + 2, 54, 22, TRUE);
+    x += 54 + 6;
+
+    ::MoveWindow(::GetDlgItem(hwnd_, IDC_CMB_SHELL), x, margin + 1, 68, 140, TRUE);
+    x += 68 + 6;
+
+    ::MoveWindow(::GetDlgItem(hwnd_, IDC_CMB_FILTER), x, margin + 1, 88, 140, TRUE);
+    x += 88 + 10;
 
     int statusW = (width - x - margin > 80) ? (width - x - margin) : 80;
     ::MoveWindow(::GetDlgItem(hwnd_, IDC_LBL_STATUS), x, margin + 5, statusW, 20, TRUE);
 
     int listTop = margin + topBarH + margin;
-    int listH = (height - listTop - margin > 40) ? (height - listTop - margin) : 40;
+    int listH = height - listTop - detailH - 2 * margin;
+    if (listH < 40) listH = 40;
+
     if (listHwnd_) {
         ::MoveWindow(listHwnd_, margin, listTop, width - 2 * margin, listH, TRUE);
-        int msgColW = width - 2 * margin - (70 + 55 + 50 + 75 + 24);
+        int msgColW = width - 2 * margin - (82 + 55 + 48 + 75 + 24);
         if (msgColW > 180) {
             ListView_SetColumnWidth(listHwnd_, 4, msgColW);
         }
     }
+
+    int detailTop = listTop + listH + margin;
+    int wikiW = 86;
+    int detailW = width - 2 * margin - wikiW - margin;
+    if (detailW < 100) detailW = 100;
+
+    ::MoveWindow(::GetDlgItem(hwnd_, IDC_TXT_DETAIL), margin, detailTop, detailW, detailH, TRUE);
+    ::MoveWindow(::GetDlgItem(hwnd_, IDC_BTN_WIKI), margin + detailW + margin, detailTop, wikiW, 28, TRUE);
 }
 
 void ShellCheckPanel::activateSelectedIssue() {
     if (!listHwnd_) return;
     int sel = ListView_GetNextItem(listHwnd_, -1, LVNI_SELECTED);
-    if (sel < 0 || static_cast<size_t>(sel) >= issues_.size()) return;
+    if (sel < 0 || static_cast<size_t>(sel) >= filteredIssues_.size()) return;
     if (callbacks_.onIssueActivated) {
-        callbacks_.onIssueActivated(issues_[sel].line, issues_[sel].column);
+        callbacks_.onIssueActivated(filteredIssues_[sel].line, filteredIssues_[sel].column);
     }
 }
 
 void ShellCheckPanel::copySelectedMessage() {
     if (!listHwnd_) return;
     int sel = ListView_GetNextItem(listHwnd_, -1, LVNI_SELECTED);
-    if (sel < 0 || static_cast<size_t>(sel) >= issues_.size()) return;
+    if (sel < 0 || static_cast<size_t>(sel) >= filteredIssues_.size()) return;
 
-    const auto& it = issues_[sel];
+    const auto& it = filteredIssues_[sel];
     wchar_t prefix[64];
     std::swprintf(prefix, 64, L"[SC%d] Linha %d, Col %d: ", it.code, it.line, it.column);
     std::wstring text = std::wstring(prefix) + utf8ToWide(it.message);
@@ -331,17 +414,17 @@ void ShellCheckPanel::copySelectedMessage() {
 void ShellCheckPanel::openSelectedWiki() {
     if (!listHwnd_) return;
     int sel = ListView_GetNextItem(listHwnd_, -1, LVNI_SELECTED);
-    if (sel < 0 || static_cast<size_t>(sel) >= issues_.size()) return;
+    if (sel < 0 || static_cast<size_t>(sel) >= filteredIssues_.size()) return;
 
     wchar_t url[128];
-    std::swprintf(url, 128, L"https://www.shellcheck.net/wiki/SC%d", issues_[sel].code);
+    std::swprintf(url, 128, L"https://www.shellcheck.net/wiki/SC%d", filteredIssues_[sel].code);
     ::ShellExecuteW(hwnd_, L"open", url, nullptr, nullptr, SW_SHOWNORMAL);
 }
 
 void ShellCheckPanel::showContextMenu(POINT screenPt) {
     if (!listHwnd_) return;
     int sel = ListView_GetNextItem(listHwnd_, -1, LVNI_SELECTED);
-    if (sel < 0 || static_cast<size_t>(sel) >= issues_.size()) return;
+    if (sel < 0 || static_cast<size_t>(sel) >= filteredIssues_.size()) return;
 
     HMENU menu = ::CreatePopupMenu();
     if (!menu) return;
@@ -349,7 +432,7 @@ void ShellCheckPanel::showContextMenu(POINT screenPt) {
     ::AppendMenuW(menu, MF_STRING, IDM_CTX_GOTO, L"Ir para linha");
     ::AppendMenuW(menu, MF_STRING, IDM_CTX_COPY, L"Copiar mensagem");
     wchar_t wikiLabel[64];
-    std::swprintf(wikiLabel, 64, L"Abrir Wiki (SC%d)", issues_[sel].code);
+    std::swprintf(wikiLabel, 64, L"Abrir Wiki (SC%d)", filteredIssues_[sel].code);
     ::AppendMenuW(menu, MF_STRING, IDM_CTX_WIKI, wikiLabel);
 
     int cmd = ::TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, screenPt.x, screenPt.y, 0, hwnd_, nullptr);
@@ -376,6 +459,15 @@ INT_PTR ShellCheckPanel::handleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
             }
             break;
         }
+        case WM_CTLCOLOREDIT: {
+            if (isDark_ && ctrlBgBrush_) {
+                HDC hdc = reinterpret_cast<HDC>(wParam);
+                ::SetTextColor(hdc, textColor_);
+                ::SetBkColor(hdc, ctrlBgColor_);
+                return reinterpret_cast<INT_PTR>(ctrlBgBrush_);
+            }
+            break;
+        }
         case WM_COMMAND: {
             int id = LOWORD(wParam);
             int code = HIWORD(wParam);
@@ -388,8 +480,21 @@ INT_PTR ShellCheckPanel::handleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
                 if (callbacks_.onLiveToggled) callbacks_.onLiveToggled(checked);
                 return TRUE;
             }
+            if (id == IDC_CHK_INLINE && code == BN_CLICKED) {
+                bool checked = (::IsDlgButtonChecked(hwnd_, IDC_CHK_INLINE) == BST_CHECKED);
+                if (callbacks_.onInlineToggled) callbacks_.onInlineToggled(checked);
+                return TRUE;
+            }
             if (id == IDC_CMB_SHELL && code == CBN_SELCHANGE) {
                 if (callbacks_.onDialectChanged) callbacks_.onDialectChanged(selectedDialect());
+                return TRUE;
+            }
+            if (id == IDC_CMB_FILTER && code == CBN_SELCHANGE) {
+                rebuildFilteredList();
+                return TRUE;
+            }
+            if (id == IDC_BTN_WIKI && code == BN_CLICKED) {
+                openSelectedWiki();
                 return TRUE;
             }
             break;
@@ -397,6 +502,46 @@ INT_PTR ShellCheckPanel::handleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
         case WM_NOTIFY: {
             auto* nmh = reinterpret_cast<NMHDR*>(lParam);
             if (nmh && nmh->idFrom == IDC_LIST_ISSUES) {
+                if (nmh->code == NM_CUSTOMDRAW) {
+                    auto* lvcd = reinterpret_cast<NMLVCUSTOMDRAW*>(lParam);
+                    if (lvcd->nmcd.dwDrawStage == CDDS_PREPAINT) {
+                        ::SetWindowLongPtrW(hwnd_, DWLP_MSGRESULT, CDRF_NOTIFYITEMDRAW);
+                        return TRUE;
+                    }
+                    if (lvcd->nmcd.dwDrawStage == CDDS_ITEMPREPAINT) {
+                        ::SetWindowLongPtrW(hwnd_, DWLP_MSGRESULT, CDRF_NOTIFYSUBITEMDRAW);
+                        return TRUE;
+                    }
+                    if (lvcd->nmcd.dwDrawStage == (CDDS_SUBITEM | CDDS_ITEMPREPAINT)) {
+                        size_t row = static_cast<size_t>(lvcd->nmcd.dwItemSpec);
+                        bool alt = (row % 2 == 1);
+                        lvcd->clrTextBk = isDark_
+                            ? (alt ? RGB(37, 37, 38) : ctrlBgColor_)
+                            : (alt ? RGB(246, 248, 252) : RGB(255, 255, 255));
+                        lvcd->clrText = textColor_;
+
+                        if (row < filteredIssues_.size()) {
+                            if (lvcd->iSubItem == 0) {
+                                const std::string& lvl = filteredIssues_[row].level;
+                                if (lvl == "error") lvcd->clrText = isDark_ ? RGB(244, 107, 107) : RGB(205, 40, 40);
+                                else if (lvl == "warning") lvcd->clrText = isDark_ ? RGB(251, 191, 36) : RGB(195, 115, 0);
+                                else if (lvl == "info") lvcd->clrText = isDark_ ? RGB(96, 165, 250) : RGB(25, 118, 210);
+                                else lvcd->clrText = isDark_ ? RGB(156, 163, 175) : RGB(107, 114, 128);
+                            } else if (lvcd->iSubItem == 3) {
+                                lvcd->clrText = isDark_ ? RGB(94, 234, 212) : RGB(15, 118, 110);
+                            }
+                        }
+                        ::SetWindowLongPtrW(hwnd_, DWLP_MSGRESULT, CDRF_NEWFONT);
+                        return TRUE;
+                    }
+                }
+                if (nmh->code == LVN_ITEMCHANGED) {
+                    auto* pnmv = reinterpret_cast<NMLISTVIEW*>(lParam);
+                    if ((pnmv->uChanged & LVIF_STATE) && (pnmv->uNewState & LVIS_SELECTED)) {
+                        updateDetailBox();
+                    }
+                    return TRUE;
+                }
                 if (nmh->code == NM_DBLCLK) {
                     activateSelectedIssue();
                     return TRUE;
