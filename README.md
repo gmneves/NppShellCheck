@@ -13,7 +13,7 @@ Plugin nativo para **Notepad++** que integra o **[ShellCheck](https://github.com
 
 - **Painel Dockável Nativo**: Abre inicialmente **abaixo** do editor (podendo ser arrastado para a direita, esquerda, topo ou flutuante) com lista de diagnósticos (*Nível*, *Linha*, *Coluna*, *Código `SCxxxx`* e *Mensagem*).
 - **Modo Live (Tempo Real)**: Auto-detecta abas Shell (`L_BASH`, extensões `.sh`, `.bash`, `.zsh`, `.ksh`, `.dash`, `.ash` ou shebang `#!/...sh`) e executa o ShellCheck automaticamente em *background* (~500ms após parar de digitar) sem travar o editor.
-- **Modo On-Demand**: Execute manualmente em qualquer aba via atalho (`Ctrl + Alt + S`) ou pelo botão **Executar** no painel.
+- **Modo On-Demand**: Execute manualmente em qualquer aba via atalho (`Ctrl + Alt + H`) ou pelo botão **Executar** no painel.
 - **Sublinhados (*Squiggles*) no Código**: Destaca os trechos com problema diretamente no editor por severidade (`error` em vermelho, `warning` em amarelo/laranja, `info`/`style` em azul).
 - **Navegação Rápida e Wiki**:
   - **Duplo clique** (ou `Enter`) em um diagnóstico move o cursor diretamente para a linha e coluna exatas.
@@ -26,8 +26,8 @@ Plugin nativo para **Notepad++** que integra o **[ShellCheck](https://github.com
 
 | Comando | Atalho Padrão |
 | :--- | :--- |
-| **Executar ShellCheck agora** | `Ctrl + Alt + S` |
-| **Mostrar / Ocultar Painel** | `Ctrl + Alt + Shift + S` |
+| **Executar ShellCheck agora** | `Ctrl + Alt + H` |
+| **Mostrar / Ocultar Painel** | `Ctrl + Alt + Shift + H` |
 
 *(Todos os atalhos podem ser customizados em **Configurações > Mapeador de atalhos... > Comandos de plug-in**.)*
 

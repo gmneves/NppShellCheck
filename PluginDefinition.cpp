@@ -445,8 +445,8 @@ void pluginInit(HANDLE hModule) {
     initConfigPath();
     loadConfig();
 
-    g_shortcuts[FUNC_RUN_SHELLCHECK] = makeShortcut(true, true, false, 'S'); // Ctrl + Alt + S
-    g_shortcuts[FUNC_TOGGLE_PANEL] = makeShortcut(true, true, true, 'S');    // Ctrl + Alt + Shift + S
+    g_shortcuts[FUNC_RUN_SHELLCHECK] = makeShortcut(true, true, false, 'H'); // Ctrl + Alt + H
+    g_shortcuts[FUNC_TOGGLE_PANEL] = makeShortcut(true, true, true, 'H');    // Ctrl + Alt + Shift + H
 
     setCommand(FUNC_RUN_SHELLCHECK,
                const_cast<TCHAR*>(TEXT("Executar ShellCheck agora")),
