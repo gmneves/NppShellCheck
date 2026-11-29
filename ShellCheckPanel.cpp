@@ -226,8 +226,9 @@ void ShellCheckPanel::updateDetailBox() {
     }
 
     const auto& it = filteredIssues_[sel];
+    std::wstring levelW = utf8ToWide(it.level);
     wchar_t header[128];
-    std::swprintf(header, 128, L"[SC%d] Linha %d, Coluna %d (%S):\r\n", it.code, it.line, it.column, it.level.c_str());
+    std::swprintf(header, 128, L"[SC%d] Linha %d, Coluna %d (%ls):\r\n", it.code, it.line, it.column, levelW.c_str());
     std::wstring detail = std::wstring(header) + utf8ToWide(it.message);
 
     if (txt) ::SetWindowTextW(txt, detail.c_str());
