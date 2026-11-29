@@ -337,6 +337,22 @@ void showHoverCallTip(HWND sci, int pos) {
     }
 }
 
+std::string normalizeLineEndingsToLf(const std::string& input) {
+    std::string out;
+    out.reserve(input.size());
+    for (size_t i = 0; i < input.size(); ++i) {
+        if (input[i] == '\r') {
+            out.push_back('\n');
+            if (i + 1 < input.size() && input[i + 1] == '\n') {
+                ++i;
+            }
+        } else {
+            out.push_back(input[i]);
+        }
+    }
+    return out;
+}
+
 std::string getCurrentBufferUtf8() {
     HWND sci = getCurrentScintilla();
     if (!sci) return std::string();
@@ -350,19 +366,19 @@ std::string getCurrentBufferUtf8() {
 
     UINT codePage = static_cast<UINT>(::SendMessage(sci, SCI_GETCODEPAGE, 0, 0));
     if (codePage == CP_UTF8) {
-        return raw;
+        return normalizeLineEndingsToLf(raw);
     }
 
     int wideLen = ::MultiByteToWideChar(CP_ACP, 0, raw.data(), static_cast<int>(raw.size()), nullptr, 0);
-    if (wideLen <= 0) return raw;
+    if (wideLen <= 0) return normalizeLineEndingsToLf(raw);
     std::wstring wide(wideLen, L'\0');
     ::MultiByteToWideChar(CP_ACP, 0, raw.data(), static_cast<int>(raw.size()), &wide[0], wideLen);
 
     int utf8Len = ::WideCharToMultiByte(CP_UTF8, 0, wide.data(), wideLen, nullptr, 0, nullptr, nullptr);
-    if (utf8Len <= 0) return raw;
+    if (utf8Len <= 0) return normalizeLineEndingsToLf(raw);
     std::string utf8(utf8Len, '\0');
     ::WideCharToMultiByte(CP_UTF8, 0, wide.data(), wideLen, &utf8[0], utf8Len, nullptr, nullptr);
-    return utf8;
+    return normalizeLineEndingsToLf(utf8);
 }
 
 void triggerShellCheck(bool showPanelIfHidden) {
